@@ -5,10 +5,12 @@ import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { createLessonAsStudent } from "@/app/portal/(protected)/schedule/actions";
 import { formatInTimezone } from "@/lib/format-in-timezone";
+import { useRouter } from "next/navigation";
 
 type Block = { id: string; starts_at: string; ends_at: string; note: string | null };
 
 export function ScheduleLessonForm({ blocks, timezone }: { blocks: Block[]; timezone: string }) {
+  const router = useRouter();
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [duration, setDuration] = useState("60");
@@ -22,6 +24,7 @@ export function ScheduleLessonForm({ blocks, timezone }: { blocks: Block[]; time
     try {
       const startsAtIso = new Date(`${date}T${time}`).toISOString();
       await createLessonAsStudent(startsAtIso, Number(duration), topic);
+      router.push("/portal");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong.");
       setStatus("error");

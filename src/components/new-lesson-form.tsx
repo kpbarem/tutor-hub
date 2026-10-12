@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { createLesson } from "@/app/dashboard/calendar/new/actions";
 import { LessonDateTimeFields } from "@/components/lesson-datetime-fields";
+import { useRouter } from "next/navigation"
 
 export function NewLessonForm({ students }: { students: { id: string; name: string }[] }) {
+  const router = useRouter();
   const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -15,6 +17,7 @@ export function NewLessonForm({ students }: { students: { id: string; name: stri
     const formData = new FormData(e.currentTarget);
     try {
       await createLesson(formData);
+      router.push("/dashboard/calendar");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong.");
       setStatus("error");

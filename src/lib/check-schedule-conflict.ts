@@ -4,9 +4,10 @@ export async function checkScheduleConflict(
   supabase: SupabaseClient,
   tutorAccountId: string,
   startsAt: Date,
-  endsAt: Date
+  endsAt: Date,
+  excludeLessonId?: string
 ): Promise<string | null> {
-  const { data: conflictingLessons, error: lessonsError } = await supabase
+  let lessonsQuery = supabase
     .from("lessons")
     .select("id")
     .eq("tutor_account_id", tutorAccountId)
@@ -14,28 +15,34 @@ export async function checkScheduleConflict(
     .lt("starts_at", endsAt.toISOString())
     .gt("ends_at", startsAt.toISOString());
 
-  if (lessonsError) {
-    console.error("Failed to check lesson conflicts:", lessonsError.message);
-    return "Could not verify availability — please try again.";
-  }
-  if (conflictingLessons && conflictingLessons.length > 0) {
-    return "That time overlaps with an existing lesson.";
+  if (excludeLessonId) {
+    lessonsQuery = lessonsQuery.neq("id", excludeLessonId);
   }
 
-  const { data: conflictingBlocks, error: blocksError } = await supabase
+  const blocksQuery = supabase
     .from("availability_blocks")
     .select("id")
     .eq("tutor_account_id", tutorAccountId)
     .lt("starts_at", endsAt.toISOString())
     .gt("ends_at", startsAt.toISOString());
 
-  if (blocksError) {
-    console.error("Failed to check availability blocks:", blocksError.message);
+  const [lessonsResult, blocksResult] = await Promise.all([lessonsQuery, blocksQuery]);
+
+  if (lessonsResult.error) {
+    console.error("Failed to check lesson conflicts:", lessonsResult.error.message);
     return "Could not verify availability — please try again.";
   }
-  if (conflictingBlocks && conflictingBlocks.length > 0) {
+  if (lessonsResult.data && lessonsResult.data.length > 0) {
+    return "That time overlaps with an existing lesson.";
+  }
+
+  if (blocksResult.error) {
+    console.error("Failed to check availability blocks:", blocksResult.error.message);
+    return "Could not verify availability — please try again.";
+  }
+  if (blocksResult.data && blocksResult.data.length > 0) {
     return "Your tutor isn't available at that time.";
   }
 
-  return null; // no conflict
+  return null;
 }

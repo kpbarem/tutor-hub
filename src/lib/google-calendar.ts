@@ -159,3 +159,32 @@ export async function removeBlockFromGoogle(supabase: SupabaseClient, tutorAccou
   const ok = await deleteGoogleEvent(accessToken, googleEventId);
   if (ok) console.log("Block removed from Google Calendar:", googleEventId);
 }
+
+async function updateGoogleEvent(accessToken: string, eventId: string, startsAt: Date, endsAt: Date) {
+  const response = await fetch(`${CALENDAR_API_BASE}/${eventId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      start: { dateTime: startsAt.toISOString() },
+      end: { dateTime: endsAt.toISOString() },
+    }),
+  });
+  if (!response.ok) {
+    console.error("Failed to update Google Calendar event:", await response.text());
+    return false;
+  }
+  return true;
+}
+
+export async function updateLessonInGoogle(
+  supabase: SupabaseClient,
+  tutorAccountId: string,
+  googleEventId: string,
+  startsAt: Date,
+  endsAt: Date
+) {
+  const accessToken = await getValidAccessTokenForTutor(supabase, tutorAccountId);
+  if (!accessToken) return;
+  const ok = await updateGoogleEvent(accessToken, googleEventId, startsAt, endsAt);
+  if (ok) console.log("Lesson moved in Google Calendar:", googleEventId);
+}

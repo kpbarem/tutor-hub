@@ -116,5 +116,5 @@ export async function createLesson(formData: FormData) {
 
   revalidatePath("/dashboard/calendar");
   revalidatePath("/dashboard");
-  redirect("/dashboard/calendar");
+  // redirect("/dashboard/calendar");
 }

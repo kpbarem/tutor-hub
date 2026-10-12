@@ -21,7 +21,7 @@ export async function createLessonAsStudent(startsAtIso: string, duration: numbe
 
     const startsAt = new Date(startsAtIso);
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);
-    const conflict = await checkScheduleConflict(supabase, student.tutor_account_id, startsAt, endsAt);
+    const conflict = await checkScheduleConflict(createAdminClient(), student.tutor_account_id, startsAt, endsAt);
     if (conflict) {
         throw new Error(conflict);
     }
@@ -156,5 +156,5 @@ export async function createLessonAsStudent(startsAtIso: string, duration: numbe
     );
 
     revalidatePath("/portal");
-    redirect("/portal");
+    // redirect("/portal");
 }
