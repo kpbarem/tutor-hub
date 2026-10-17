@@ -186,6 +186,9 @@ export function CalendarGrid({
                     const isPast = now !== null && endsAt < now;
                     const isSaving = savingId === lesson.id;
                     const canDrag = !isLive && !isPast && savingId === null;
+                    // Daily rooms expire an hour after the lesson ends, so stop offering the link after that.
+                    const canJoin =
+                      Boolean(lesson.video_room_url) && (now === null || endsAt.getTime() + 60 * 60 * 1000 > now.getTime());
                     const top = getTopOffsetPx(startsAt, timezone);
                     const height = getHeightPx(startsAt, endsAt);
 
@@ -202,20 +205,22 @@ export function CalendarGrid({
                         }
                         style={{ top, height }}
                       >
-                        <p className={"truncate text-[11px] font-semibold " + (isLive ? "text-emerald-600" : "text-primary-hover")}>
-                          {isSaving ? "Saving…" : isLive ? "● Live now" : formatInTimezone(startsAt, timezone, { hour: "numeric", minute: "2-digit" })}
-                        </p>
+                        <div className="flex items-center justify-between gap-1">
+                          <p className={"truncate text-[11px] font-semibold " + (isLive ? "text-emerald-600" : "text-primary-hover")}>
+                            {isSaving ? "Saving…" : isLive ? "● Live now" : formatInTimezone(startsAt, timezone, { hour: "numeric", minute: "2-digit" })}
+                          </p>
+                          {canJoin && (
+                            <Link
+                              href={`${callPathPrefix}/${lesson.id}/call`}
+                              draggable={false}
+                              className="shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-primary-hover"
+                            >
+                              Join
+                            </Link>
+                          )}
+                        </div>
                         <p className="truncate text-xs font-bold text-slate-950">{lesson.label}</p>
                         {lesson.topic && height > 80 && <p className="truncate text-[11px] text-slate-500">{lesson.topic}</p>}
-                        {lesson.video_room_url && height > 60 && (
-                          <Link
-                            href={`${callPathPrefix}/${lesson.id}/call`}
-                            draggable={false}
-                            className="text-[11px] font-semibold text-primary hover:text-primary-hover"
-                          >
-                            Join call →
-                          </Link>
-                        )}
                       </div>
                     );
                   })}

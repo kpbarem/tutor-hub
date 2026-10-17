@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bell, Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -15,8 +15,16 @@ type Notification = {
   created_at: string;
 };
 
-export function NotificationBell({ profileId, initialNotifications }: { profileId: string; initialNotifications: Notification[] }) {
-  const supabase = createClient();
+export function NotificationBell({
+  profileId,
+  initialNotifications,
+  fallbackHref = "/dashboard",
+}: {
+  profileId: string;
+  initialNotifications: Notification[];
+  fallbackHref?: string;
+}) {
+  const supabase = useMemo(() => createClient(), []);
   const [notifications, setNotifications] = useState<Notification[]>(initialNotifications);
   const [open, setOpen] = useState(false);
 
@@ -29,7 +37,8 @@ export function NotificationBell({ profileId, initialNotifications }: { profileI
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `profile_id=eq.${profileId}` },
         (payload) => {
-          setNotifications((current) => [payload.new as Notification, ...current]);
+          const incoming = payload.new as Notification;
+          setNotifications((current) => (current.some((n) => n.id === incoming.id) ? current : [incoming, ...current]));
         }
       )
       .subscribe();
@@ -71,7 +80,7 @@ export function NotificationBell({ profileId, initialNotifications }: { profileI
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-20 mt-2 w-80 rounded-2xl border border-slate-200 bg-white shadow-lg">
+          <div className="fixed inset-x-4 top-20 z-20 rounded-2xl border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
             <div className="flex items-center justify-between border-b border-slate-100 p-4">
               <p className="font-semibold">Notifications</p>
               {unreadCount > 0 && (
@@ -87,12 +96,12 @@ export function NotificationBell({ profileId, initialNotifications }: { profileI
                 notifications.map((n) => (
                   <Link
                     key={n.id}
-                    href={n.link || "/dashboard"}
+                    href={n.link || fallbackHref}
                     onClick={() => handleItemClick(n)}
                     className={"block border-b border-slate-50 p-4 text-sm hover:bg-slate-50 " + (!n.read_at ? "bg-primary-light/50" : "")}
                   >
                     <div className="flex items-start gap-2">
-                      {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-600" />}
+                      {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />}
                       <div className="min-w-0 flex-1">
                         <p className={!n.read_at ? "font-semibold text-slate-900" : "text-slate-600"}>{n.message}</p>
                         <p className="mt-1 text-xs text-slate-400">

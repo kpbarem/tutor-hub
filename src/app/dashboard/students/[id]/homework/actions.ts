@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getTutorAccountId } from "@/lib/get-tutor-account";
 import { setHomeworkStatus } from "@/lib/set-homework-status";
 import { sendEmail } from "@/lib/email";
+import { createNotification } from "@/lib/create-notification";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function assignHomework(formData: FormData) {
   const supabase = await createClient();
@@ -28,7 +30,7 @@ export async function assignHomework(formData: FormData) {
 
   const { data: student } = await supabase
     .from("students")
-    .select("email, name")
+    .select("email, name, profile_id")
     .eq("id", studentId)
     .single();
 
@@ -45,6 +47,9 @@ export async function assignHomework(formData: FormData) {
         <p><a href="${process.env.NEXT_PUBLIC_SITE_URL}/portal/homework">View in your student portal →</a></p>
       `,
     });
+  }
+  if (student?.profile_id) {
+    await createNotification(createAdminClient(), student.profile_id, "homework_assigned", `New homework: ${title}`, "/portal/homework");
   }
   revalidatePath(`/dashboard/students/${studentId}`);
 }

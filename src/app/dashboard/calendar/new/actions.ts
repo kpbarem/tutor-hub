@@ -8,6 +8,8 @@ import { checkScheduleConflict } from "@/lib/check-schedule-conflict";
 import { pushLessonToGoogle } from "@/lib/google-calendar";
 import { sendEmail } from "@/lib/email";
 import { formatInTimezone } from "@/lib/format-in-timezone";
+import { createNotification } from "@/lib/create-notification";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function createLesson(formData: FormData) {
   const supabase = await createClient();
@@ -79,9 +81,9 @@ export async function createLesson(formData: FormData) {
     console.error("Daily room creation failed:", err);
   }
 
-    const { data: studentForEvent } = await supabase
+  const { data: studentForEvent } = await supabase
     .from("students")
-    .select("name, email, timezone")
+    .select("name, email, timezone, profile_id")
     .eq("id", studentId)
     .single();
 
@@ -102,6 +104,19 @@ export async function createLesson(formData: FormData) {
         <p><a href="${process.env.NEXT_PUBLIC_SITE_URL}/portal">View in your student portal →</a></p>
       `,
     });
+  }
+
+  if (studentForEvent?.profile_id) {
+    const notificationTime = formatInTimezone(startsAt, studentForEvent.timezone, {
+      weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    });
+    await createNotification(
+      createAdminClient(),
+      studentForEvent.profile_id,
+      "lesson_scheduled",
+      `Your tutor scheduled a lesson: ${notificationTime}`,
+      "/portal/calendar"
+    );
   }
   await pushLessonToGoogle(
     supabase,

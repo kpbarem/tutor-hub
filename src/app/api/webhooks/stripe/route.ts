@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
         const { data: student } = await supabase
           .from("students")
-          .select("name, email")
+          .select("name, email, profile_id")
           .eq("id", payment.student_id)
           .single();
 
@@ -59,6 +59,10 @@ export async function POST(request: NextRequest) {
             subject: `Payment confirmed: $${amount}`,
             html: `<p>Hi ${student.name},</p><p>Your payment of <strong>$${amount}</strong> has been confirmed. Thank you!</p>`,
           });
+        }
+
+        if (student?.profile_id) {
+          await createNotification(supabase, student.profile_id, "payment_confirmed", `Payment of $${amount} confirmed`, "/portal/payments");
         }
 
         const { data: tutorAccount } = await supabase

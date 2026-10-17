@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getStudentRecord } from "@/lib/get-student-record";
 import { signOutStudent } from "./logout/actions";
+import { NotificationBell } from "@/components/notification-bell";
 
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const supabase = await createClient();
@@ -56,6 +57,12 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   if (!student) {
     redirect("/portal/login");
   }
+  const { data: notifications } = await supabase
+    .from("notifications")
+    .select("id, type, message, link, read_at, created_at")
+    .eq("profile_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(20);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -64,11 +71,14 @@ export default async function PortalLayout({ children }: { children: ReactNode }
           <p className="text-xs font-semibold uppercase tracking-wide text-primary">Student portal</p>
           <h1 className="text-lg font-bold">{student.name}</h1>
         </div>
-        <form action={signOutStudent}>
-          <button type="submit" className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900">
-            <LogOut size={16} /> Sign out
-          </button>
-        </form>
+        <div className="flex items-center gap-4">
+          <NotificationBell profileId={user.id} initialNotifications={notifications ?? []} fallbackHref="/portal" />
+          <form action={signOutStudent}>
+            <button type="submit" className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+              <LogOut size={16} /> Sign out
+            </button>
+          </form>
+        </div>
       </header>
       <main className="mx-auto max-w-3xl px-6 py-8">{children}</main>
     </div>
