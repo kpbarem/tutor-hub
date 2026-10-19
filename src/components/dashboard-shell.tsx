@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { NotificationBell } from "./notification-bell";
 import { createClient } from "@/lib/supabase/server";
+import { TutorTimezoneBanner } from "./tutor-timezone-banner";
 
 export async function DashboardShell({ children }: { children: ReactNode }) {
   const supabase = await createClient();
@@ -10,11 +11,11 @@ export async function DashboardShell({ children }: { children: ReactNode }) {
 
   const { data: notifications } = user
     ? await supabase
-        .from("notifications")
-        .select("id, type, message, link, read_at, created_at")
-        .eq("profile_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(20)
+      .from("notifications")
+      .select("id, type, message, link, read_at, created_at")
+      .eq("profile_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20)
     : { data: [] };
 
   return (
@@ -30,7 +31,10 @@ export async function DashboardShell({ children }: { children: ReactNode }) {
             {user && <NotificationBell profileId={user.id} initialNotifications={notifications ?? []} />}
           </div>
         </header>
-        <main className="p-5 md:p-8">{children}</main>
+        <main className="p-5 md:p-8">
+          <TutorTimezoneBanner />
+          {children}
+        </main>
       </div>
     </div>
   );

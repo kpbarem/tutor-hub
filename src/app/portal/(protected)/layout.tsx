@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getStudentRecord } from "@/lib/get-student-record";
 import { signOutStudent } from "./logout/actions";
 import { NotificationBell } from "@/components/notification-bell";
+import { TimezoneBanner } from "@/components/timezone-banner";
+import { updateStudentTimezone } from "./settings/actions";
 
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const supabase = await createClient();
@@ -80,7 +82,10 @@ export default async function PortalLayout({ children }: { children: ReactNode }
           </form>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-3xl px-6 py-8">
+        <TimezoneBanner scope="student" savedTimezone={student.timezone} action={updateStudentTimezone} />
+        {children}
+      </main>
     </div>
   );
 }

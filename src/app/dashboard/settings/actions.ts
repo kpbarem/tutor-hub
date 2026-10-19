@@ -72,7 +72,7 @@ export async function updateTutorTimezone(timezone: string) {
     throw new Error("Update didn't apply — no matching row found.");
   }
 
-  revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard", "layout");
 }
 
 export async function connectGoogleCalendar() {

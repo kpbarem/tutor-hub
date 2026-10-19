@@ -26,5 +26,5 @@ export async function updateStudentTimezone(timezone: string) {
   }
   console.log("Successfully updated timezone for student", student.id, "to", timezone);
 
-  revalidatePath("/portal/settings");
+  revalidatePath("/portal", "layout");
 }
