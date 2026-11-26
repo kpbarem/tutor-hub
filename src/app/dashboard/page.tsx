@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getTutorAccountId } from "@/lib/get-tutor-account";
 import { getTutorTimezone } from "@/lib/get-tutor-timezone";
 import { formatInTimezone } from "@/lib/format-in-timezone";
+import { CancelLessonButton } from "@/components/cancel-lesson-button";
+import { cancelLessonAsTutor } from "./calendar/actions";
 
 // const dateFormatter = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
 
@@ -145,7 +147,12 @@ export default async function DashboardPage() {
                           Join call →
                         </Link>
                       )}
+                      <CancelLessonButton
+                        lessonId={lesson.id}
+                        cancelAction={cancelLessonAsTutor}
+                      />
                     </div>
+
                   </div>
                 );
               })

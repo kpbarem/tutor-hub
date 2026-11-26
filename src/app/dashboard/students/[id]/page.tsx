@@ -9,6 +9,7 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 import Link from "next/link"
 import { NotesEditor } from "@/components/notes-editor";
 import { formatInTimezone } from "@/lib/format-in-timezone";
+import { SubmitButton } from "@/components/submit-button";
 
 export default async function StudentPage({
   params,
@@ -146,9 +147,12 @@ export default async function StudentPage({
                   name="dueDate" type="date"
                   className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary-light"
                 />
-                <button type="submit" className="ml-auto rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover">
+                <SubmitButton
+                  pendingLabel="Assigning…"
+                  className="ml-auto rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+                >
                   Assign
-                </button>
+                </SubmitButton>
               </div>
             </form>
 
@@ -186,15 +190,15 @@ export default async function StudentPage({
                           await toggleHomeworkStatusTutor(hw.id, student.id, hw.status === "completed" ? "assigned" : "completed");
                         }}
                       >
-                        <button
-                          type="submit"
+                        <SubmitButton
+                          pendingLabel="Updating…"
                           className={
                             "whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold " +
                             (hw.status === "completed" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")
                           }
                         >
                           {hw.status === "completed" ? "Completed" : "Mark done"}
-                        </button>
+                        </SubmitButton>
                       </form>
                     </div>
                   </div>
@@ -258,9 +262,12 @@ export default async function StudentPage({
                   placeholder="50.00"
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary-light"
                 />
-                <button type="submit" className="whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover">
+                <SubmitButton
+                  pendingLabel="Sending…"
+                  className="whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+                >
                   Send request
-                </button>
+                </SubmitButton>
               </div>
             </form>
           </section>

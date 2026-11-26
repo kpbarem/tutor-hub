@@ -11,6 +11,7 @@ import { sendEmail } from "@/lib/email";
 import { createNotification } from "@/lib/create-notification";
 import { formatInTimezone } from "@/lib/format-in-timezone";
 import { extendDailyRoom } from "@/lib/daily";
+import { removeLessonFromGoogle } from "@/lib/google-calendar";
 
 export async function rescheduleLesson(lessonId: string, newStartsAtIso: string, newEndsAtIso: string) {
   const supabase = await createClient();
@@ -99,4 +100,130 @@ export async function rescheduleLesson(lessonId: string, newStartsAtIso: string,
   revalidatePath("/dashboard/calendar");
   revalidatePath("/dashboard");
   return { success: true, message: "Lesson rescheduled." };
+}
+
+export async function cancelLessonAsTutor(lessonId: string) {
+    const supabase = await createClient();
+    const tutorAccountId = await getTutorAccountId(supabase);
+
+    if (!tutorAccountId) {
+        return {
+            success: false,
+            message: "Not logged in as a tutor.",
+        };
+    }
+
+    const { data: lesson, error } = await supabase
+        .from("lessons")
+        .update({ status: "cancelled" })
+        .eq("id", lessonId)
+        .eq("tutor_account_id", tutorAccountId)
+        .neq("status", "cancelled")
+        .select(`
+            google_event_id,
+            starts_at,
+            student_id,
+            students(name, email, timezone, profile_id)
+        `)
+        .maybeSingle();
+
+    if (error || !lesson) {
+        console.error("Failed to cancel lesson:", error);
+
+        return {
+            success: false,
+            message: "Could not cancel the lesson.",
+        };
+    }
+
+    const student = lesson.students as unknown as {
+        name: string;
+        email: string;
+        timezone: string;
+        profile_id: string | null;
+    } | null;
+
+    after(async () => {
+        try {
+            const adminClient = createAdminClient();
+            const tasks: Promise<unknown>[] = [];
+
+            if (lesson.google_event_id) {
+                tasks.push(
+                    removeLessonFromGoogle(
+                        adminClient,
+                        tutorAccountId,
+                        lesson.google_event_id
+                    )
+                );
+            }
+
+            if (student) {
+                const formattedTime = formatInTimezone(
+                    new Date(lesson.starts_at),
+                    student.timezone || "UTC",
+                    {
+                        weekday: "long",
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                    }
+                );
+
+                if (student.email) {
+                    tasks.push(
+                        sendEmail({
+                            to: student.email,
+                            subject: "Your lesson has been cancelled",
+                            html: `
+                                <p>Hi ${student.name},</p>
+                                <p>Your tutor has cancelled your lesson scheduled for:</p>
+                                <p><strong>${formattedTime}</strong></p>
+                                <p><a href="${process.env.NEXT_PUBLIC_SITE_URL}/portal">
+                                    View your student portal →
+                                </a></p>
+                            `,
+                        })
+                    );
+                }
+
+                if (student.profile_id) {
+                    tasks.push(
+                        createNotification(
+                            adminClient,
+                            student.profile_id,
+                            "lesson_cancelled",
+                            `Your lesson on ${formattedTime} was cancelled.`,
+                            "/portal/calendar"
+                        )
+                    );
+                }
+            }
+
+            const results = await Promise.allSettled(tasks);
+
+            for (const result of results) {
+                if (result.status === "rejected") {
+                    console.error(
+                        "Cancellation side effect failed:",
+                        result.reason
+                    );
+                }
+            }
+        } catch (err) {
+            console.error("Cancellation side effects failed:", err);
+        }
+    });
+
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/calendar");
+    revalidatePath(`/dashboard/students/${lesson.student_id}`);
+    revalidatePath("/portal");
+    revalidatePath("/portal/calendar");
+
+    return {
+        success: true,
+        message: "Lesson cancelled.",
+    };
 }

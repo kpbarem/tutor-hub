@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getStudentRecord } from "@/lib/get-student-record";
 import { createPaymentAsStudent } from "./actions";
+import { SubmitButton } from "@/components/submit-button";
 
 export default async function PortalPaymentsPage({
   searchParams,
@@ -63,9 +64,12 @@ export default async function PortalPaymentsPage({
               defaultValue={outstandingCents > 0 ? (outstandingCents / 100).toFixed(2) : ""}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary-light"
             />
-            <button type="submit" className="whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover">
+            <SubmitButton
+              pendingLabel="Processing…"
+              className="whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+            >
               Pay now
-            </button>
+            </SubmitButton>
           </div>
           <p className="mt-2 text-xs text-slate-400">Defaults to your outstanding balance — edit to pay a different amount.</p>
         </form>

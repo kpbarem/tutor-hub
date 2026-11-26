@@ -113,7 +113,7 @@ export async function createLessonAsStudent(startsAtIso: string, duration: numbe
         if (tutorLookupError) {
             console.error("Failed to look up tutor email for booking notification:", tutorLookupError.message);
         } else if (tutorUser?.user?.email) {
-            const { data: tutorProfile } = await supabase
+            const { data: tutorProfile } = await adminClient
                 .from("profiles")
                 .select("timezone")
                 .eq("id", tutorAccount.owner_profile_id)
