@@ -29,12 +29,39 @@ export default async function DashboardPage() {
 
   const { data: upcomingLessons } = await supabase
     .from("lessons")
-    .select("id, starts_at, ends_at, topic, video_room_url, students(name)")
+    .select("id, starts_at, ends_at, topic, video_room_url, status, students(name)")
     .eq("tutor_account_id", tutorAccountId)
     .neq("status", "cancelled")
     .gte("ends_at", new Date().toISOString())
     .order("starts_at", { ascending: true })
     .limit(5);
+
+  const prepaidLessonIds = new Set<string>();
+
+  if (upcomingLessons && upcomingLessons.length > 0) {
+    const { data: bookingCredits, error: bookingCreditError } =
+      await supabase
+        .from("lesson_credit_transactions")
+        .select("lesson_id")
+        .eq("transaction_type", "booking")
+        .in(
+          "lesson_id",
+          upcomingLessons.map((lesson) => lesson.id)
+        );
+
+    if (bookingCreditError) {
+      console.error(
+        "Loading lesson booking credits failed:",
+        bookingCreditError.message
+      );
+    } else {
+      for (const credit of bookingCredits ?? []) {
+        if (credit.lesson_id) {
+          prepaidLessonIds.add(credit.lesson_id);
+        }
+      }
+    }
+  }
 
   const { data: payments } = await supabase
     .from("payments")
@@ -150,6 +177,10 @@ export default async function DashboardPage() {
                       <CancelLessonButton
                         lessonId={lesson.id}
                         cancelAction={cancelLessonAsTutor}
+                        restoresLessonCredit={
+                          lesson.status === "confirmed" &&
+                          prepaidLessonIds.has(lesson.id)
+                        }
                       />
                     </div>
 

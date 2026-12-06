@@ -10,6 +10,7 @@ import { sendEmail } from "@/lib/email";
 import { formatInTimezone } from "@/lib/format-in-timezone";
 import { createNotification } from "@/lib/create-notification";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getLessonBookingError } from "@/lib/lesson-booking-error";
 
 export async function createLesson(formData: FormData) {
   const supabase = await createClient();
@@ -51,7 +52,7 @@ export async function createLesson(formData: FormData) {
     .single();
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(getLessonBookingError(error.message));
   }
   let videoRoomUrl: string | null = null;
   try {

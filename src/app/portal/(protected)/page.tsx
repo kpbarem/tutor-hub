@@ -5,6 +5,8 @@ import { getStudentRecord } from "@/lib/get-student-record";
 import { formatInTimezone } from "@/lib/format-in-timezone";
 import { CancelLessonButton } from "@/components/cancel-lesson-button";
 import { cancelLessonAsStudent } from "./actions";
+import { StudentLessonBalance } from "@/components/student-lesson-balance";
+import { LessonPurchaseForm } from "@/components/lesson-purchase-form";
 
 
 export default async function PortalPage() {
@@ -12,14 +14,78 @@ export default async function PortalPage() {
     const student = await getStudentRecord(supabase);
     if (!student) return null; // layout already guards this; satisfies TypeScript
 
+    const { data: billingSettings, error: billingError } =
+        await supabase
+            .from("student_billing_settings")
+            .select(`
+            prepaid_enabled,
+            lesson_price_cents,
+            lesson_duration_minutes
+        `)
+            .eq("student_id", student.id)
+            .maybeSingle();
+
+    if (billingError) {
+        console.error(
+            "Loading student billing settings failed:",
+            billingError.message
+        );
+    }
+
+    let lessonCreditBalance: number | null = null;
+
+    if (!billingError && billingSettings?.prepaid_enabled) {
+        const { data: creditBalance, error: creditError } =
+            await supabase.rpc("get_lesson_credit_balance", {
+                p_student_id: student.id,
+            });
+
+        if (creditError) {
+            console.error(
+                "Loading student lesson credits failed:",
+                creditError.message
+            );
+        } else {
+            lessonCreditBalance = creditBalance;
+        }
+    }
+
     const { data: upcomingLessons } = await supabase
         .from("lessons")
-        .select("id, starts_at, ends_at, topic, video_room_url")
+        .select("id, starts_at, ends_at, topic, video_room_url, status")
         .eq("student_id", student.id)
         .neq("status", "cancelled")
         .gte("ends_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
         .limit(5);
+
+    const prepaidLessonIds = new Set<string>();
+
+    if (upcomingLessons && upcomingLessons.length > 0) {
+        const { data: bookingCredits, error: bookingCreditError } =
+            await supabase
+                .from("lesson_credit_transactions")
+                .select("lesson_id")
+                .eq("student_id", student.id)
+                .eq("transaction_type", "booking")
+                .in(
+                    "lesson_id",
+                    upcomingLessons.map((lesson) => lesson.id)
+                );
+
+        if (bookingCreditError) {
+            console.error(
+                "Loading lesson booking credits failed:",
+                bookingCreditError.message
+            );
+        } else {
+            for (const credit of bookingCredits ?? []) {
+                if (credit.lesson_id) {
+                    prepaidLessonIds.add(credit.lesson_id);
+                }
+            }
+        }
+    }
 
     const { data: payments } = await supabase
         .from("payments")
@@ -65,6 +131,30 @@ export default async function PortalPage() {
                 </div>
             </div>
 
+            {!billingError && billingSettings?.prepaid_enabled && (
+                lessonCreditBalance !== null &&
+                    billingSettings.lesson_price_cents !== null ? (
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        <StudentLessonBalance
+                            lessonCreditBalance={lessonCreditBalance}
+                            lessonPriceCents={billingSettings.lesson_price_cents}
+                            lessonDurationMinutes={billingSettings.lesson_duration_minutes}
+                            currency="USD"
+                        />
+
+                        <LessonPurchaseForm
+                            lessonPriceCents={billingSettings.lesson_price_cents}
+                            lessonDurationMinutes={billingSettings.lesson_duration_minutes}
+                            currency="USD"
+                        />
+                    </div>
+                ) : (
+                    <p className="text-sm text-red-600">
+                        Lesson credits are temporarily unavailable.
+                    </p>
+                )
+            )}
+
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="border-b border-slate-100 p-5">
                     <h2 className="font-semibold">Upcoming lessons</h2>
@@ -97,6 +187,10 @@ export default async function PortalPage() {
                                     <CancelLessonButton
                                         lessonId={lesson.id}
                                         cancelAction={cancelLessonAsStudent}
+                                        restoresLessonCredit={
+                                            lesson.status === "confirmed" &&
+                                            prepaidLessonIds.has(lesson.id)
+                                        }
                                     />
                                 </div>
                             </div>

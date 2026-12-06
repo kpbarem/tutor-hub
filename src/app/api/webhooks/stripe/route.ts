@@ -29,19 +29,187 @@ export async function POST(request: NextRequest) {
   const supabase = createAdminClient();
 
   switch (event.type) {
-    case "checkout.session.completed": {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
       const session = event.data.object as Stripe.Checkout.Session;
+      // A completed checkout does not necessarily mean
+      // that payment has been successfully collected.
+      if (session.payment_status !== "paid") {
+        break;
+      }
+
+      // Handle prepaid lesson purchases separately.
+      if (session.metadata?.payment_type === "lesson_purchase") {
+        const paymentId = session.metadata.payment_id;
+
+        if (
+          !paymentId ||
+          session.client_reference_id !== paymentId ||
+          session.mode !== "payment" ||
+          session.amount_total === null ||
+          !session.currency
+        ) {
+          console.error(
+            "Invalid lesson purchase session:",
+            session.id
+          );
+
+          return NextResponse.json(
+            { error: "Invalid lesson purchase session" },
+            { status: 400 }
+          );
+        }
+
+        const { data: newlyFulfilled, error: fulfillmentError } =
+          await supabase.rpc("fulfill_lesson_purchase", {
+            p_payment_id: paymentId,
+            p_external_reference: session.id,
+            p_amount_cents: session.amount_total,
+            p_currency: session.currency,
+          });
+
+        if (fulfillmentError) {
+          console.error(
+            "Lesson purchase fulfillment failed:",
+            paymentId,
+            session.id,
+            fulfillmentError.message
+          );
+
+          return NextResponse.json(
+            { error: "Lesson purchase fulfillment failed" },
+            { status: 500 }
+          );
+        }
+
+        if (newlyFulfilled) {
+          console.info("Lesson purchase fulfilled:", paymentId);
+
+          try {
+            const { data: purchase, error: purchaseError } =
+              await supabase
+                .from("payments")
+                .select(`
+          student_id,
+          tutor_account_id,
+          amount_cents,
+          lesson_quantity
+        `)
+                .eq("id", paymentId)
+                .single();
+
+            if (purchaseError || !purchase) {
+              throw new Error(
+                purchaseError?.message ?? "Purchase not found"
+              );
+            }
+
+            const quantity = purchase.lesson_quantity;
+            const amount = (purchase.amount_cents / 100).toFixed(2);
+            const lessonLabel = quantity === 1
+              ? "lesson credit"
+              : "lesson credits";
+
+            const { data: student, error: studentError } =
+              await supabase
+                .from("students")
+                .select("name, profile_id")
+                .eq("id", purchase.student_id)
+                .single();
+
+            if (studentError) {
+              console.error(
+                "Failed to load student for purchase notification:",
+                studentError.message
+              );
+            }
+
+            const { data: tutorAccount, error: tutorError } =
+              await supabase
+                .from("tutor_accounts")
+                .select("owner_profile_id")
+                .eq("id", purchase.tutor_account_id)
+                .single();
+
+            if (tutorError) {
+              console.error(
+                "Failed to load tutor for purchase notification:",
+                tutorError.message
+              );
+            }
+
+            const notifications: Promise<unknown>[] = [];
+
+            if (student?.profile_id) {
+              notifications.push(
+                createNotification(
+                  supabase,
+                  student.profile_id,
+                  "payment_confirmed",
+                  `Payment of $${amount} confirmed. ${quantity} ${lessonLabel} added to your balance.`,
+                  "/portal"
+                )
+              );
+            }
+
+            if (tutorAccount?.owner_profile_id) {
+              notifications.push(
+                createNotification(
+                  supabase,
+                  tutorAccount.owner_profile_id,
+                  "payment_received",
+                  `${student?.name ?? "A student"} purchased ${quantity} ${lessonLabel} for $${amount}.`,
+                  `/dashboard/students/${purchase.student_id}`
+                )
+              );
+            }
+
+            const results = await Promise.allSettled(notifications);
+
+            for (const result of results) {
+              if (result.status === "rejected") {
+                console.error(
+                  "Lesson purchase notification failed:",
+                  result.reason
+                );
+              }
+            }
+          } catch (err) {
+            console.error(
+              "Failed to send lesson purchase notifications:",
+              paymentId,
+              err
+            );
+          }
+        } else {
+          console.info("Lesson purchase already fulfilled:", paymentId);
+        }
+        break;
+      }
 
       const { data: payment, error } = await supabase
         .from("payments")
         .update({ status: "paid" })
         .eq("external_reference", session.id)
+        .eq("payment_type", "manual")
+        .eq("payment_method", "stripe")
+        .eq("amount_cents", session.amount_total)
+        .ilike("currency", session.currency ?? "")
+        .in("status", ["pending", "failed"])
         .select("amount_cents, student_id, tutor_account_id")
-        .single();
+        .maybeSingle();
 
       if (error) {
-        console.error("Failed to mark payment as paid:", error.message);
-        return NextResponse.json({ error: "Database update failed" }, { status: 500 });
+        console.error("Payment update failed:", error.message);
+
+        return NextResponse.json(
+          { error: "Payment update failed" },
+          { status: 500 }
+        );
+      }
+
+      if (!payment) {
+        break;
       }
 
       if (payment) {
@@ -95,13 +263,61 @@ export async function POST(request: NextRequest) {
       break;
     }
 
-    case "checkout.session.expired": {
+    case "checkout.session.expired":
+    case "checkout.session.async_payment_failed": {
       const session = event.data.object as Stripe.Checkout.Session;
 
-      await supabase
+      if (session.payment_status === "paid") {
+        break;
+      }
+
+      let paymentQuery = supabase
         .from("payments")
         .update({ status: "failed" })
-        .eq("external_reference", session.id);
+        .eq("external_reference", session.id)
+        .eq("status", "pending");
+
+      if (session.metadata?.payment_type === "lesson_purchase") {
+        const paymentId = session.metadata.payment_id;
+
+        if (
+          !paymentId ||
+          session.client_reference_id !== paymentId
+        ) {
+          console.error(
+            "Invalid failed lesson purchase session:",
+            session.id
+          );
+
+          return NextResponse.json(
+            { error: "Invalid lesson purchase session" },
+            { status: 400 }
+          );
+        }
+
+        paymentQuery = paymentQuery
+          .eq("id", paymentId)
+          .eq("payment_type", "lesson_purchase");
+      } else {
+        paymentQuery = paymentQuery
+          .eq("payment_type", "manual");
+      }
+
+      const { error } = await paymentQuery;
+
+      if (error) {
+        console.error(
+          "Failed to update unsuccessful payment:",
+          session.id,
+          error.message
+        );
+
+        return NextResponse.json(
+          { error: "Database update failed" },
+          { status: 500 }
+        );
+      }
+
       break;
     }
     case "account.updated": {

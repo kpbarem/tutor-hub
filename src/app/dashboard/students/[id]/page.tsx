@@ -10,6 +10,10 @@ import Link from "next/link"
 import { NotesEditor } from "@/components/notes-editor";
 import { formatInTimezone } from "@/lib/format-in-timezone";
 import { SubmitButton } from "@/components/submit-button";
+import { BillingSettingsForm } from "./billing/billing-settings-form";
+import { CreditAdjustmentForm } from "./billing/credit-adjustment-form";
+import { CreditTransactionHistory } from "./billing/credit-transaction-history";
+import { getTutorAccountId } from "@/lib/get-tutor-account";
 
 export default async function StudentPage({
   params,
@@ -21,14 +25,77 @@ export default async function StudentPage({
   const { id } = await params;
   const { payment, url } = await searchParams;
   const supabase = await createClient();
+  const tutorAccountId = await getTutorAccountId(supabase);
+
+  if (!tutorAccountId) notFound();
 
   const { data: student } = await supabase
     .from("students")
     .select("id, name, email, timezone, language, level, goals, private_notes")
     .eq("id", id)
+    .eq("tutor_account_id", tutorAccountId)
     .single();
 
   if (!student) notFound();
+
+  const { data: billingSettings, error: billingError } = await supabase
+    .from("student_billing_settings")
+    .select("lesson_price_cents")
+    .eq("student_id", student.id)
+    .maybeSingle();
+
+  if (billingError) {
+    console.error("Loading billing settings failed:", billingError.message);
+  }
+
+  const { data: creditBalance, error: creditError } =
+    await supabase.rpc("get_lesson_credit_balance", {
+      p_student_id: student.id,
+    });
+
+  if (creditError) {
+    console.error(
+      "Loading lesson credits failed:",
+      creditError.message
+    );
+  }
+
+  const lessonCreditBalance = creditError
+    ? null
+    : creditBalance;
+
+  const { data: creditHistory, error: creditHistoryError } =
+    await supabase
+      .from("lesson_credit_transactions")
+      .select(`
+            id,
+            quantity,
+            transaction_type,
+            description,
+            created_at
+        `)
+      .eq("student_id", student.id)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(20);
+
+  if (creditHistoryError) {
+    console.error(
+      "Loading credit history failed:",
+      creditHistoryError.message
+    );
+  }
+
+
+  const { data: tutorAccount, error: tutorAccountError } = await supabase
+    .from("tutor_accounts")
+    .select("currency")
+    .eq("id", tutorAccountId)
+    .single();
+
+  if (tutorAccountError) {
+    console.error("Loading tutor currency failed:", tutorAccountError.message);
+  }
 
   const avatar = student.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
 
@@ -271,6 +338,42 @@ export default async function StudentPage({
               </div>
             </form>
           </section>
+
+          {!billingError ? (
+            <BillingSettingsForm
+              studentId={student.id}
+              lessonPriceCents={
+                billingSettings?.lesson_price_cents ?? null
+              }
+              currency="USD"
+            />
+          ) : (
+            <p className="text-sm text-red-600">
+              Billing settings are temporarily unavailable.
+            </p>
+          )}
+
+
+          {lessonCreditBalance !== null ? (
+            <CreditAdjustmentForm
+              studentId={student.id}
+              lessonCreditBalance={lessonCreditBalance}
+            />
+          ) : (
+            <p className="text-sm text-red-600">
+              Lesson credits are temporarily unavailable.
+            </p>
+          )}
+
+          {!creditHistoryError ? (
+            <CreditTransactionHistory
+              transactions={creditHistory ?? []}
+            />
+          ) : (
+            <p className="text-sm text-red-600">
+              Lesson credit history is temporarily unavailable.
+            </p>
+          )}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="font-semibold">Payment history</h2>

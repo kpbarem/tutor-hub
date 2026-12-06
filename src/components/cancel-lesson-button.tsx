@@ -4,14 +4,16 @@ import { useRef, useState } from "react";
 // import { cancelLessonAsStudent } from "@/app/portal/(protected)/actions";
 
 export function CancelLessonButton({
-    lessonId,
-    cancelAction,
+  lessonId,
+  cancelAction,
+  restoresLessonCredit = false,
 }: {
-    lessonId: string;
-    cancelAction: (lessonId: string) => Promise<{
-        success: boolean;
-        message: string;
-    }>;
+  lessonId: string;
+  cancelAction: (lessonId: string) => Promise<{
+    success: boolean;
+    message: string;
+  }>;
+  restoresLessonCredit?: boolean;
 }) {
   const [step, setStep] = useState<"idle" | "confirm" | "cancelling" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +56,11 @@ export function CancelLessonButton({
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <p className="text-xs text-slate-500">Cancel this lesson?</p>
+      <p className="text-xs text-slate-500">
+        {restoresLessonCredit
+          ? "Cancel this lesson? One lesson credit will be returned."
+          : "Cancel this lesson?"}
+      </p>
       <div className="flex items-center gap-3">
         <button
           onClick={handleConfirm}
