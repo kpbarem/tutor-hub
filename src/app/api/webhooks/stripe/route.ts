@@ -18,12 +18,43 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Missing signature" }, { status: 400 });
   }
 
-  let event: Stripe.Event;
-  try {
-    event = stripe.webhooks.constructEvent(body, signature, process.env.STRIPE_WEBHOOK_SECRET!);
-  } catch (err) {
-    console.error("Stripe webhook signature verification failed:", err);
-    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  const webhookSecrets = [
+    process.env.STRIPE_WEBHOOK_SECRET,
+    process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
+  ].filter((secret): secret is string => Boolean(secret));
+
+  if (webhookSecrets.length === 0) {
+    console.error("No Stripe webhook secrets configured");
+
+    return NextResponse.json(
+      { error: "Webhook configuration missing" },
+      { status: 500 }
+    );
+  }
+
+  let event: Stripe.Event | null = null;
+
+  for (const secret of webhookSecrets) {
+    try {
+      event = stripe.webhooks.constructEvent(
+        body,
+        signature,
+        secret
+      );
+
+      break;
+    } catch {
+      // Try the next configured signing secret.
+    }
+  }
+
+  if (!event) {
+    console.error("Stripe webhook signature verification failed");
+
+    return NextResponse.json(
+      { error: "Invalid signature" },
+      { status: 400 }
+    );
   }
 
   const supabase = createAdminClient();
