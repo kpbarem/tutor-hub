@@ -33,6 +33,9 @@ export default async function PortalPage() {
     }
 
     let lessonCreditBalance: number | null = null;
+    let scheduledLessonCount: number | null = null;
+    let completedLessonCount: number | null = null;
+    let stripePaymentsAvailable = false;
 
     if (!billingError && billingSettings?.prepaid_enabled) {
         const { data: creditBalance, error: creditError } =
@@ -49,6 +52,72 @@ export default async function PortalPage() {
             lessonCreditBalance = creditBalance;
         }
     }
+
+    if (!billingError && billingSettings?.prepaid_enabled) {
+        const [
+            scheduledResult,
+            completedResult,
+            tutorAccountResult,
+        ] = await Promise.all([
+            supabase
+                .from("lesson_credit_transactions")
+                .select("id, lessons!inner(status)", {
+                    count: "exact",
+                    head: true,
+                })
+                .eq("student_id", student.id)
+                .eq("transaction_type", "booking")
+                .eq("lessons.status", "confirmed"),
+
+            supabase
+                .from("lesson_credit_transactions")
+                .select("id, lessons!inner(status)", {
+                    count: "exact",
+                    head: true,
+                })
+                .eq("student_id", student.id)
+                .eq("transaction_type", "booking")
+                .eq("lessons.status", "completed"),
+
+            supabase
+                .from("tutor_accounts")
+                .select("stripe_connect_account_id, stripe_payouts_enabled")
+                .eq("id", student.tutor_account_id)
+                .single(),
+        ]);
+
+        if (scheduledResult.error) {
+            console.error(
+                "Loading scheduled prepaid lessons failed:",
+                scheduledResult.error.message
+            );
+        } else {
+            scheduledLessonCount = scheduledResult.count;
+        }
+
+        if (completedResult.error) {
+            console.error(
+                "Loading completed prepaid lessons failed:",
+                completedResult.error.message
+            );
+        } else {
+            completedLessonCount = completedResult.count;
+        }
+
+        if (tutorAccountResult.error) {
+            console.error(
+                "Loading tutor payment settings failed:",
+                tutorAccountResult.error.message
+            );
+        } else {
+            stripePaymentsAvailable = Boolean(
+                tutorAccountResult.data?.stripe_connect_account_id &&
+                tutorAccountResult.data?.stripe_payouts_enabled
+            );
+        }
+    }
+
+
 
     const { data: upcomingLessons } = await supabase
         .from("lessons")
@@ -130,23 +199,47 @@ export default async function PortalPage() {
                     </Link>
                 </div>
             </div>
-
             {!billingError && billingSettings?.prepaid_enabled && (
                 lessonCreditBalance !== null &&
+                    scheduledLessonCount !== null &&
+                    completedLessonCount !== null &&
                     billingSettings.lesson_price_cents !== null ? (
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                         <StudentLessonBalance
                             lessonCreditBalance={lessonCreditBalance}
+                            scheduledLessonCount={scheduledLessonCount}
+                            completedLessonCount={completedLessonCount}
                             lessonPriceCents={billingSettings.lesson_price_cents}
                             lessonDurationMinutes={billingSettings.lesson_duration_minutes}
                             currency="USD"
                         />
 
-                        <LessonPurchaseForm
-                            lessonPriceCents={billingSettings.lesson_price_cents}
-                            lessonDurationMinutes={billingSettings.lesson_duration_minutes}
-                            currency="USD"
-                        />
+                        {stripePaymentsAvailable ? (
+                            <LessonPurchaseForm
+                                lessonPriceCents={billingSettings.lesson_price_cents}
+                                lessonDurationMinutes={billingSettings.lesson_duration_minutes}
+                                currency="USD"
+                            />
+                        ) : (
+                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                <h2 className="font-semibold">
+                                    Need more lesson credits?
+                                </h2>
+
+                                <p className="mt-2 text-sm text-slate-500">
+                                    Contact your tutor to arrange payment
+                                    and add more lesson credits to your account.
+                                </p>
+
+                                <Link
+                                    href="/portal/messages"
+                                    className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-hover"
+                                >
+                                    <MessageCircle size={18} />
+                                    Message your tutor
+                                </Link>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <p className="text-sm text-red-600">
